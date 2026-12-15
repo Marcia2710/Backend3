@@ -1,8 +1,8 @@
 import winston from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
+import path from 'path';
 import { config } from './env.config.js';
 
-// 1. Definición de niveles personalizados (0 = más crítico, 5 = más detallado)
 const customLevels = {
   levels: {
     fatal: 0,
@@ -13,66 +13,61 @@ const customLevels = {
     debug: 5
   },
   colors: {
-    fatal: 'red bold',
+    fatal: 'magenta',
     error: 'red',
     warning: 'yellow',
     info: 'green',
-    http: 'magenta',
+    http: 'cyan',
     debug: 'blue'
   }
 };
 
 winston.addColors(customLevels.colors);
 
-// 2. Formato de salida con timestamp + nivel + mensaje (igual al ejemplo esperado)
 const logFormat = winston.format.combine(
   winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-  winston.format.printf(({ timestamp, level, message }) => {
-    // Limpiamos códigos de color ANSI si existieran para escribir limpio en archivo
-    const cleanLevel = level.replace(/\u001b\[[0-9;]*m/g, '');
-    return `${timestamp} [${cleanLevel.padEnd(7)}] ${message}`;
+  winston.format.printf(({ timestamp, level, message, stack }) => {
+    return stack
+      ? `${timestamp} [${level}] ${message}\n${stack}`
+      : `${timestamp} [${level}] ${message}`;
   })
 );
 
-const consoleFormat = winston.format.combine(
-  winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-  winston.format.colorize({ all: true }),
-  winston.format.printf(({ timestamp, level, message }) => {
-    return `${timestamp} [${level}] ${message}`;
+const logsDir = path.join(process.cwd(), 'logs');
+
+const transports = [
+  new DailyRotateFile({
+    filename: path.join(logsDir, 'error-%DATE%.log'),
+    datePattern: 'YYYY-MM-DD',
+    level: 'error',
+    maxSize: '10m',
+    maxFiles: '14d',
+    format: logFormat
+  }),
+  new DailyRotateFile({
+    filename: path.join(logsDir, 'combined-%DATE%.log'),
+    datePattern: 'YYYY-MM-DD',
+    level: config.env === 'production' ? 'info' : 'debug',
+    maxSize: '10m',
+    maxFiles: '14d',
+    format: logFormat
   })
-);
+];
 
-// 3. Transportes con rotación diaria de archivos
-const errorRotateTransport = new DailyRotateFile({
-  filename: 'logs/error-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  level: 'error', // Captura 'error' (1) y 'fatal' (0)
-  maxSize: '10m',
-  maxFiles: '14d',
-  format: logFormat
-});
-
-const combinedRotateTransport = new DailyRotateFile({
-  filename: 'logs/combined-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  level: config.env === 'production' ? 'info' : 'debug',
-  maxSize: '10m',
-  maxFiles: '14d',
-  format: logFormat
-});
-
-// 4. Creación del logger diferenciado por entorno
-const isProduction = config.env === 'production';
+// Salida por consola activa únicamente en entorno de desarrollo
+if (config.env === 'development') {
+  transports.push(
+    new winston.transports.Console({
+      level: 'debug',
+      format: winston.format.combine(
+        winston.format.colorize({ all: true }),
+        logFormat
+      )
+    })
+  );
+}
 
 export const logger = winston.createLogger({
   levels: customLevels.levels,
-  level: isProduction ? 'info' : 'debug',
-  transports: [
-    new winston.transports.Console({
-      level: isProduction ? 'info' : 'debug',
-      format: consoleFormat
-    }),
-    errorRotateTransport,
-    combinedRotateTransport
-  ]
+  transports
 });

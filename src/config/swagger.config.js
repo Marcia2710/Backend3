@@ -182,15 +182,41 @@ const swaggerSpec = {
         }
       }
     },
-    '/api/deliveries': {
+        '/api/deliveries': {
       get: {
         tags: ['Deliveries'],
-        summary: 'Listar todas las entregas',
+        summary: 'Listar todas las entregas (paginado)',
+        parameters: [
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 10 } },
+          { name: 'status', in: 'query', schema: { type: 'string' } }
+        ],
         responses: {
           200: { description: 'Lista de entregas', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Delivery' } } } } }
         }
+      },
+      post: {
+        tags: ['Deliveries'],
+        summary: 'Crear una nueva entrega / envío con código de tracking',
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Delivery' } } } },
+        responses: {
+          201: { description: 'Entrega creada' },
+          400: { description: 'Datos obligatorios faltantes', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        }
       }
     },
+    '/api/deliveries/{id}': {
+      get: {
+        tags: ['Deliveries'],
+        summary: 'Consultar tracking y detalle de entrega por ID',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Detalle de entrega encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/Delivery' } } } },
+          404: { description: 'Entrega no encontrada', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        }
+      }
+    },
+
     '/api/deliveries/{id}/status': {
       patch: {
         tags: ['Deliveries'],
@@ -272,9 +298,22 @@ const swaggerSpec = {
           200: { description: 'Logs disparados correctamente', content: { 'application/json': { schema: { $ref: '#/components/schemas/SuccessResponse' } } } }
         }
       }
+    },
+        '/api/health': {
+      get: {
+        tags: ['Logger'],
+        summary: 'Health Check del servidor (estado, entorno, uptime y timestamp)',
+        responses: {
+          200: { description: 'Servidor operativo', content: { 'application/json': { schema: { $ref: '#/components/schemas/SuccessResponse' } } } }
+        }
+      }
     }
+
+    
   }
 };
+
+
 
 export const setupSwagger = (app) => {
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
